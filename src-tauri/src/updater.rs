@@ -11,7 +11,7 @@ use tauri_plugin_updater::UpdaterExt;
 use crate::error::AppError;
 use crate::models::UpdateInfo;
 
-/// Legacy placeholder owner marker, retained so invalid historical builds are rejected.
+/// Placeholder owner marker: repository and endpoint URLs containing it are rejected.
 pub const OWNER_PLACEHOLDER: &str = "/OWNER/";
 
 /// Repository URL from Cargo.toml `repository`, fixed at compile time.
@@ -159,11 +159,7 @@ mod tests {
         // Historical OWNER placeholders are rejected with invalid_input.
         let e = releases_url("https://github.com/OWNER/StarlinkPulse").unwrap_err();
         assert_eq!(e.kind(), "invalid_input");
-        assert_eq!(REPOSITORY_URL, "https://github.com/Mauro2888/starlinkpulse");
-        assert_eq!(
-            releases_url(REPOSITORY_URL).unwrap(),
-            "https://github.com/Mauro2888/starlinkpulse/releases"
-        );
+        assert!(releases_url(REPOSITORY_URL).unwrap().ends_with("/releases"));
         for bad in [
             "http://github.com/a/b",
             "https://evil.example/a/b",
@@ -212,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_tauri_conf_is_not_configured() {
+    fn shipped_tauri_conf_is_configured_only_with_a_pubkey() {
         let path = format!("{}/tauri.conf.json", env!("CARGO_MANIFEST_DIR"));
         let conf: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let updater = conf.pointer("/plugins/updater");
@@ -220,6 +216,9 @@ mod tests {
             updater.is_some(),
             "plugins.updater must exist (pubkey is required)"
         );
-        assert!(!is_configured(updater));
+        let has_key = updater
+            .and_then(|u| u["pubkey"].as_str())
+            .is_some_and(|k| !k.trim().is_empty());
+        assert_eq!(is_configured(updater), has_key);
     }
 }

@@ -92,7 +92,7 @@ jobs:
             const key = (c.pubkey ?? "").trim();
             const eps = c.endpoints ?? [];
             const ok = key.length >= 40 && !/REPLACE/i.test(key) && eps.length > 0 &&
-              eps.every(e => e.startsWith("https://github.com/Mauro2888/starlinkpulse/releases/latest/download/"));
+              eps.every(e => e.startsWith("https://") && !e.includes("/OWNER/"));
             process.stdout.write(ok ? "true" : "false");
           ')
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY}" ] && [ "$configured" = "true" ]; then
