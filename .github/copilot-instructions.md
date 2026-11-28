@@ -30,8 +30,15 @@ changing structure, dependencies or anything that talks to the dish.
 npm run typecheck && npm test && npm run i18n:check && npm run build
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
-Report failures with the exact output. Keep `docs/` in sync with behavior changes
-(`docs/diagnostics.md` for rules and thresholds, `docs/api.md` for commands and data).
+Report failures with the exact output.
+
+## Documentation rule
+Every change that alters behavior, a command, a default or an architecture decision updates the
+docs in the same pull request:
+- `docs/adr.md`: a new ADR, or a dated update to the existing one.
+- `docs/api.md` for commands and data, `docs/diagnostics.md` for rules and thresholds,
+  `README.md` / `CONTRIBUTING.md` for user or developer workflow, agent files for agent rules.
+Search all `.md` files for the old behavior before saying the task is done.
 
 ## Agents
 `.github/agents/`: `architect` plans and delegates to `backend`, `frontend` and `reviewer`

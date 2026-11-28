@@ -17,7 +17,7 @@ npm run tauri dev       # full desktop app (Rust backend + UI)
 npm run dev             # opens http://localhost:1420
 ```
 
-Outside Tauri, `src/lib/api.ts` loads an in-browser mock backend from `src/lib/mock/`. It implements the whole command and event contract, including read-only mode and capability checks. Handy URL parameters:
+Outside Tauri, `src/lib/api.ts` loads an in-browser mock backend from `src/lib/mock/`. It implements the whole command and event contract, including read-only mode and capability checks. Simulation is off by default (ADR-008), so the UI starts with no dish data. Handy URL parameters:
 
 | Parameter | Effect |
 |---|---|

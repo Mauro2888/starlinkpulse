@@ -16,7 +16,9 @@ Review the change (`git diff`, or the files the architect names) and the code ar
   AI payload or the repo.
 - **ADRs:** reflection-based decoding, no `.proto` files, capability gating, local-only data.
 - **Consistency:** Rust and TypeScript types match; both mocks cover the new fields; EN and IT
-  strings exist; docs match the behavior.
+  strings exist.
+- **Docs:** ADRs (`docs/adr.md`) and every affected `.md` are updated in the same change
+  (documentation rule in `.github/copilot-instructions.md`); stale text is a finding.
 - **Tests:** new logic has tests; boundaries are tested.
 - **Text:** typos and unclear wording in UI strings, docs and comments.
 
