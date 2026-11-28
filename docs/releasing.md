@@ -5,6 +5,10 @@ workflow builds macOS (universal), Windows (`.msi` + NSIS `.exe`) and Linux (`.A
 `.deb`) and creates a **draft** GitHub Release. Nothing is published until a maintainer
 reviews the draft and publishes it.
 
+The same workflow also runs on pushes to `main` that touch `src-tauri/`, the npm manifests or
+the workflow itself. That run only builds (no release, no upload) and saves the Rust cache:
+GitHub shares caches only from the default branch, so without it every tag builds from scratch.
+
 ## One-time setup (before the first release)
 
 ### 1. Verify repository metadata

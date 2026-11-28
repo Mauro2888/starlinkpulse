@@ -48,8 +48,8 @@ sys-locale = "0.3"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
-codegen-units = 1
-lto = true
+# Thin LTO with default codegen units: much faster release builds, binary ~1-2 MB larger.
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
