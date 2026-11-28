@@ -1,7 +1,7 @@
 ---
 name: architect
 description: StarlinkPulse @Architect. Use for project setup, dependency/toolchain checks, folder structure, ADR consistency checks and read-only dish reconnaissance before code is written.
-model: sonnet
+model: opus5.5
 effort: medium
 tools: Read, Write, Edit, Bash, Grep, Glob, Skill
 ---
