@@ -48,6 +48,12 @@ that alters a decision updates this file and every affected `.md` in the same pu
   decisions live here. Tool names are the portable ones (`read`, `edit`, `search`, `execute`,
   `agent`, `web`, `todo`) so the same files work in VS Code, the Copilot app and the cloud agent.
   No `handoffs` / `agents` fields: they are VS Code-only and ignored or rejected elsewhere.
+  **Update 2026-11-28 (models):** planning and backend need the strongest reasoning; UI work
+  and review follow explicit rules and checks. `architect` and `backend` use Claude Opus 5.5,
+  `frontend` and `reviewer` use Claude Sonnet 5.5, in both sets: `model: opus|sonnet` in
+  `.claude/agents/`, `model: Claude Opus 5.5|Claude Sonnet 5.5` (Copilot display names) in
+  `.github/agents/`. The Copilot docs give no ID format for `model`; if a surface rejects the
+  display name, check its model picker and update these files.
 - **Consequences:** The Claude Code agents in `.claude/agents/` stay for Claude Code; both sets
   follow the same ADRs. A rule that changes must be updated in `.github/copilot-instructions.md`
   and here, not only in a local file.

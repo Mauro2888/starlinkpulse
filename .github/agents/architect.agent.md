@@ -1,6 +1,7 @@
 ---
 name: architect
 description: Operator for StarlinkPulse. Plans a change, checks it against the ADRs, splits it into backend / frontend tasks, delegates them to the backend and frontend agents, then sends the result to the reviewer agent. Use it as the entry point for any feature or fix.
+model: Claude Opus 5.5
 tools: ['read', 'search', 'agent', 'todo', 'web']
 ---
 

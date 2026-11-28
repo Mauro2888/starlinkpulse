@@ -1,6 +1,7 @@
 ---
 name: reviewer
 description: Read-only reviewer for StarlinkPulse. Reviews a change for bugs, ADR violations, dish-safety and privacy problems, missing tests and doc drift, and runs the checks. Reports findings; never edits code. Usually called by the architect agent.
+model: Claude Sonnet 5.5
 tools: ['read', 'search', 'execute']
 ---
 
