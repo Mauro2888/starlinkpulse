@@ -1,6 +1,7 @@
 ---
 name: backend
 description: Rust / Tauri v2 backend of StarlinkPulse (src-tauri/). gRPC reflection client (tonic + prost-reflect), mock client, capability detection, SQLite, keyring, tray, notifications, Tauri commands, rule engine. Usually called by the architect agent.
+model: Claude Opus 5.5
 tools: ['read', 'edit', 'search', 'execute', 'todo']
 ---
 

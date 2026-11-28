@@ -1,6 +1,7 @@
 ---
 name: frontend
 description: React + TypeScript + Tailwind UI of StarlinkPulse (src/). Live, History, Sky, Diagnose and Controls tabs, recharts charts, alignment helper, settings, i18n (EN/IT) and the browser mock backend. Usually called by the architect agent.
+model: Claude Sonnet 5.5
 tools: ['read', 'edit', 'search', 'execute', 'todo']
 ---
 
