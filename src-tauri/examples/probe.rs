@@ -12,15 +12,15 @@ use starlinkpulse_lib::capabilities::{self, CapabilityInputs, Probe};
 use starlinkpulse_lib::dish::grpc::{GrpcClient, build_write_request, message_to_json};
 use starlinkpulse_lib::dish::reflection::SchemaCache;
 use starlinkpulse_lib::dish::{RouterClient, StarlinkClient, WriteAction, weakest_signal_dbm};
-use starlinkpulse_lib::models::SnowMeltMode;
+use starlinkpulse_lib::models::{DEFAULT_DISH_ADDRESS, DEFAULT_ROUTER_ADDRESS, SnowMeltMode};
 use starlinkpulse_lib::storage::Db;
 use starlinkpulse_lib::time::now_ms;
 
 #[tokio::main]
 async fn main() {
     let mut args = std::env::args().skip(1);
-    let dish = args.next().unwrap_or_else(|| "192.168.100.1:9200".into());
-    let router_addr = args.next().unwrap_or_else(|| "192.168.1.1:9000".into());
+    let dish = args.next().unwrap_or_else(|| DEFAULT_DISH_ADDRESS.into());
+    let router_addr = args.next().unwrap_or_else(|| DEFAULT_ROUTER_ADDRESS.into());
     let cache_dir = args.next().unwrap_or_else(|| {
         std::env::temp_dir()
             .join("starlinkpulse-probe")

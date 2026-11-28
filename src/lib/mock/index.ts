@@ -19,7 +19,7 @@ import { mockUptime, mockUsage } from "@/lib/mock/usage";
 import { MockLocations, mockEnergy, mockTimeOfDay } from "@/lib/mock/v11";
 import { mockSupportReport, mockWifi } from "@/lib/mock/v12";
 import { isInsufficientHistory, isLoopbackUrl } from "@/lib/advisor";
-import type { AiReport, SnowMeltMode } from "@/types/models";
+import type { AiReport, MockMode, SnowMeltMode } from "@/types/models";
 
 const SETTINGS_KEY = "starlinkpulse.mock.settings";
 const MINUTE = 60_000;
@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dishAddress: "192.168.100.1:9200",
   routerAddress: "192.168.1.1:9000",
   readOnly: true,
-  mockMode: "auto",
+  mockMode: "off",
   mockProfile: "standard",
   livePollIntervalS: 3,
   claudeModel: "claude-opus-5-5",
@@ -83,7 +83,14 @@ function loadSettings(): Settings {
   try {
     const raw = globalThis.localStorage?.getItem(SETTINGS_KEY);
     if (raw) {
-      return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+      const saved = JSON.parse(raw) as Omit<Partial<Settings>, "mockMode"> & { mockMode?: string };
+      // Legacy "auto" and unknown values load as "off": simulation is opt-in only.
+      const mockMode: MockMode = saved.mockMode === "on" ? "on" : "off";
+      const settings = { ...DEFAULT_SETTINGS, ...saved, mockMode };
+      if (saved.mockMode === "auto") {
+        globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      }
+      return settings;
     }
   } catch {
     // ignore corrupt storage
@@ -123,8 +130,12 @@ export class MockBackend implements Backend {
     return PROFILES[this.settings.mockProfile] ?? PROFILES.standard;
   }
 
+  private get simulationOff(): boolean {
+    return this.settings.mockMode === "off";
+  }
+
   private get offline(): boolean {
-    return this.profile.offline || Date.now() < this.rebootingUntil;
+    return this.simulationOff || this.profile.offline || Date.now() < this.rebootingUntil;
   }
 
   async invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -138,10 +149,13 @@ export class MockBackend implements Backend {
         if (this.offline) fail("offline", "Dish did not respond within 5 s.");
         return this.snapshot(Date.now());
       case "get_history":
+        if (this.simulationOff) return [];
         return this.history(Number(args.rangeMinutes) || 60);
       case "get_events":
+        if (this.simulationOff) return [];
         return this.events(Number(args.rangeMinutes) || 60);
       case "get_obstruction_map":
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         if (!this.profile.capabilities.hasObstructionMap) fail("unsupported", "Obstruction map not available.");
         if (this.offline) fail("offline", "The dish is not reachable.");
         return mockObstructionMap(this.settings.mockProfile);
@@ -185,8 +199,16 @@ export class MockBackend implements Backend {
         this.hasKey = false;
         return null;
       case "get_uptime_stats":
+        if (this.simulationOff) return {
+          windows: [
+            { label: "24h", windowS: 86_400, coveredS: 0, uptimePct: null, outageCount: 0, outageS: 0 },
+            { label: "7d", windowS: 7 * 86_400, coveredS: 0, uptimePct: null, outageCount: 0, outageS: 0 },
+            { label: "30d", windowS: 30 * 86_400, coveredS: 0, uptimePct: null, outageCount: 0, outageS: 0 },
+          ],
+        };
         return mockUptime(this.profile, this.events(1440), HISTORY_SPAN_MIN * 60 + (Date.now() - this.startMs) / 1000);
       case "get_data_usage":
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         return mockUsage(this.profile, this.settings, Math.min(90, Math.max(1, Number(args.days) || 31)));
       case "check_for_update": {
         // Dev aid: `?mockUpdate=none` or `?mockUpdate=unconfigured`.
@@ -245,6 +267,7 @@ export class MockBackend implements Backend {
         return { available: true, locationName: loc.name, points };
       }
       case "get_location_stats":
+        if (this.simulationOff) return [];
         this.locations.touch(this.settings.activeLocation);
         return this.locations.stats();
       case "rename_location": {
@@ -264,25 +287,30 @@ export class MockBackend implements Backend {
       case "get_time_of_day_stats": {
         const days = Number(args.days);
         if (!(days >= 7 && days <= 90)) fail("invalid_input", "Days must be between 7 and 90.");
+        if (this.simulationOff) return { days, cells: [] };
         return mockTimeOfDay(this.profile, days);
       }
       case "get_energy":
+        if (this.simulationOff) return [];
         return mockEnergy(this.profile, Math.min(90, Math.max(1, Number(args.days) || 14)));
       case "set_ui_visible":
         return null;
       case "set_alignment_mode":
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         this.setAlignmentMode(Boolean(args.enabled));
         return null;
       case "send_test_notification":
         // No OS notifications in the browser mock; succeed silently.
         return null;
       case "preview_ai_payload":
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         return mockSummary(this.settings.mockProfile, this.profile);
       case "get_last_rules_report":
-        return this.lastRulesReport;
+        return this.simulationOff ? null : this.lastRulesReport;
       case "get_last_ai_report":
-        return this.lastAiReport;
+        return this.simulationOff ? null : this.lastAiReport;
       case "run_diagnostics": {
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         if (isInsufficientHistory(mockSummary(this.settings.mockProfile, this.profile))) {
           fail("insufficient_data", "Less than 1 hour of history.");
         }
@@ -298,6 +326,7 @@ export class MockBackend implements Backend {
           : ["lmstudio-community/Qwen2.5-7B-Instruct-GGUF", "lmstudio-community/Llama-3.2-3B-Instruct-GGUF"];
       }
       case "analyze_network_with_ai": {
+        if (this.simulationOff) fail("offline", "The dish is not reachable.");
         const provider = this.settings.aiProvider;
         if (!args.payload || typeof args.payload !== "object") fail("invalid_input", "Missing payload.");
         if (provider === "off") fail("invalid_input", "AI explanations are turned off.");
@@ -316,9 +345,11 @@ export class MockBackend implements Backend {
         return this.lastAiReport;
       }
       case "get_wifi_devices":
+        if (this.simulationOff) return { available: false, devices: [], updatedMs: null, router: null };
         if (this.offline) fail("offline", "The router is not reachable.");
         return mockWifi(this.profile);
       case "get_support_report":
+        if (this.simulationOff) return "";
         return mockSupportReport(this.profile, this.settings.mockProfile);
       case "export_support_report": {
         // Browser mock: download the file client-side.
@@ -389,6 +420,14 @@ export class MockBackend implements Backend {
       this.ensureTimer();
     }
     if (profileChanged) {
+      if (next.mockMode === "off") {
+        this.lastRulesReport = null;
+        this.lastAiReport = null;
+        this.alignUntil = 0;
+        this.stopTimer();
+      } else {
+        this.ensureTimer();
+      }
       this.emit("capabilities", this.capabilities());
       this.emitStatus();
     }
@@ -397,6 +436,15 @@ export class MockBackend implements Backend {
 
   private connection(): ConnectionStatus {
     const now = Date.now();
+    if (this.simulationOff) {
+      return {
+        state: "offline",
+        dishAddress: this.settings.dishAddress,
+        routerAvailable: false,
+        lastError: "Simulation is off; real-dish mock data is unavailable.",
+        lastSuccessMs: null,
+      };
+    }
     if (now < this.rebootingUntil) {
       return { state: "connecting", dishAddress: this.settings.dishAddress, routerAvailable: false, lastError: "Dish is rebooting.", lastSuccessMs: now - 2_000 };
     }
@@ -413,13 +461,28 @@ export class MockBackend implements Backend {
       state: "mock",
       dishAddress: this.settings.dishAddress,
       routerAvailable: this.profile.capabilities.hasRouter,
-      // In "auto" the mock stands in for an unreachable dish.
-      lastError: this.settings.mockMode === "on" ? null : `No response from ${this.settings.dishAddress} within 5 s.`,
+      lastError: null,
       lastSuccessMs: now,
     };
   }
 
   private capabilities(): DishCapabilities {
+    if (this.simulationOff) {
+      return {
+        hardwareVersion: null,
+        softwareVersion: null,
+        actuators: "unknown",
+        canStow: false,
+        canReboot: false,
+        canSetSnowMelt: false,
+        hasObstructionMap: false,
+        hasPowerTelemetry: false,
+        hasAlignmentStats: false,
+        hasRouter: false,
+        isMock: false,
+        snowMeltMode: null,
+      };
+    }
     const c = this.profile.capabilities;
     return { ...c, isMock: true, snowMeltMode: c.canSetSnowMelt ? this.snowMelt : null };
   }

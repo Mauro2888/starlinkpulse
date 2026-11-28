@@ -6,6 +6,8 @@ import App from "@/App";
 // Smoke test: outside Tauri the app wires itself to the in-browser mock backend.
 describe("App (mock backend)", () => {
   it("shows live mock data and can switch tabs", async () => {
+    // The browser simulator is an explicit opt-in, not an automatic fallback.
+    localStorage.setItem("starlinkpulse.mock.settings", JSON.stringify({ mockMode: "on" }));
     render(<App />);
     expect(await screen.findByText(/showing simulated data/, {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: /Connection: Mock data/ })).toBeInTheDocument();

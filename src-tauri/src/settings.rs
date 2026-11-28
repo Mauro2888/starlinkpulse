@@ -202,6 +202,7 @@ mod tests {
     fn defaults_are_read_only_and_valid() {
         let s = Settings::default();
         assert!(s.read_only);
+        assert_eq!(s.mock_mode, MockMode::Off);
         assert_eq!(validate(s.clone()).unwrap(), s);
     }
 
@@ -468,6 +469,31 @@ mod tests {
         let partial = load(&path);
         assert_eq!(partial.mock_mode, MockMode::On);
         assert!(partial.read_only);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn legacy_auto_mode_loads_as_off_without_resetting_other_settings() {
+        let dir = std::env::temp_dir().join(format!(
+            "starlinkpulse-settings-legacy-test-{}-{}",
+            std::process::id(),
+            crate::time::now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(SETTINGS_FILE);
+        std::fs::write(
+            &path,
+            r#"{"mockMode":"auto","readOnly":false,"livePollIntervalS":7}"#,
+        )
+        .unwrap();
+
+        let settings = load(&path);
+        assert_eq!(settings.mock_mode, MockMode::Off);
+        assert!(!settings.read_only);
+        assert_eq!(settings.live_poll_interval_s, 7);
+        let serialized = serde_json::to_value(settings).unwrap();
+        assert_eq!(serialized["mockMode"], "off");
+
         std::fs::remove_dir_all(&dir).ok();
     }
 }

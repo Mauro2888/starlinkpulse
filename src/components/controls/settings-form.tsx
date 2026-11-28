@@ -386,7 +386,10 @@ export function SettingsForm({ settings, onSave, readOnlySwitchId = "read-only-s
                     </Field>
                   </Group>
                   <Group title={t("Advanced")}>
-                    <Field label={t("Use simulated data")} hint={t("For testing without a dish.")}>
+                    <Field
+                      label={t("Dish data source")}
+                      hint={t("Simulation is off by default. An unreachable dish never falls back to generated data.")}
+                    >
                       {(p) => (
                         <Select value={draft.mockMode} onValueChange={(v) => set("mockMode", v as MockMode)}>
                           <SelectTrigger id={p.id} aria-describedby={p["aria-describedby"]} className="w-full">
@@ -402,7 +405,7 @@ export function SettingsForm({ settings, onSave, readOnlySwitchId = "read-only-s
                         </Select>
                       )}
                     </Field>
-                    <Field label={t("Mock profile")} hint={draft.mockMode === "off" ? t("Mock mode is off.") : t("Dish model and condition to simulate.")}>
+                    <Field label={t("Simulation profile")} hint={draft.mockMode === "off" ? t("Simulation is off.") : t("Dish model and condition to simulate.")}>
                       {(p) => (
                         <Select
                           value={draft.mockProfile}

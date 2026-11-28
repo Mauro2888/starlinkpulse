@@ -55,9 +55,8 @@ export function validateSettings(s: Settings): SettingsErrors {
 }
 
 export const MOCK_MODE_LABELS: Record<MockMode, string> = {
-  auto: tk("Auto (when dish is unreachable)"),
-  on: tk("Always"),
-  off: tk("Never"),
+  off: tk("Real dish only (default)"),
+  on: tk("Simulate dish data (opt in)"),
 };
 
 export const MOCK_PROFILE_LABELS: Record<MockProfile, string> = {

@@ -21,6 +21,7 @@ changing structure, dependencies or anything that talks to the dish.
 
 ## Style
 - Smallest change that fully solves the task. No speculative options, wrappers or dependencies.
+- Default service/network endpoints should be named constants, not repeated literals.
 - Follow the patterns already in the file you edit. Comment only the non-obvious why.
 - New non-trivial logic gets a test next to the existing ones.
 

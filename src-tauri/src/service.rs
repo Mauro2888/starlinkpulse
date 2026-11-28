@@ -26,8 +26,6 @@ const ROUTER_LOST_MISSES: u32 = 12;
 /// Router poll timeout; keeps the session loop responsive.
 const ROUTER_POLL_TIMEOUT: Duration = Duration::from_secs(2);
 pub const WIFI_PERIOD: Duration = Duration::from_secs(15);
-/// How often Auto mode retries the real dish while showing mock data.
-pub const REAL_RETRY_PERIOD: Duration = Duration::from_secs(60);
 /// Back-off before reconnecting when the dish is unreachable (Mock Mode off).
 pub const OFFLINE_RETRY: Duration = Duration::from_secs(10);
 /// Consecutive failed polls before the real dish is considered offline.
@@ -111,6 +109,46 @@ async fn connect_router(state: &AppState, settings: &Settings) -> Option<Arc<dyn
             None
         }
     }
+}
+
+/// Publishes a real-dish connection failure without installing simulated telemetry.
+async fn report_dish_offline(
+    state: &AppState,
+    sink: &Arc<dyn EventSink>,
+    error: &crate::error::ClientError,
+    previous_client_was_mock: bool,
+) {
+    let installed_mock = {
+        let mut client = state.client.write().await;
+        if client.as_ref().is_some_and(|c| c.is_mock()) {
+            *client = None;
+            true
+        } else {
+            false
+        }
+    };
+    // `begin_session` drops the old client before attempting a real connection, so retain
+    // its source here to distinguish stale mock telemetry from a last real-dish snapshot.
+    let clear_mock_state =
+        installed_mock || (previous_client_was_mock && state.client.read().await.is_none());
+    if clear_mock_state {
+        *state.snapshot.write().await = None;
+        *state.power_cache.write().await = None;
+        state.wifi_clients.write().await.clear();
+        *state.wifi_updated_ms.write().await = None;
+        *state.router_status.write().await = None;
+        *state.capabilities.write().await = Default::default();
+        state
+            .caps_session
+            .store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+    report_unreachable(state, sink).await;
+    set_status(state, sink, |s| {
+        s.state = ConnectionState::Offline;
+        s.router_available = false;
+        s.last_error = Some(error.to_string());
+    })
+    .await;
 }
 
 /// Ensures the mock database holds data for `mock`'s profile (backfilled 48 h).
@@ -257,6 +295,12 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
     // authorized by stale capabilities of another dish or of the mock).
     // A reconnect or real/mock switch ends alignment mode.
     crate::alignment::stop(state).await;
+    let previous_client_was_mock = state
+        .client
+        .read()
+        .await
+        .as_ref()
+        .is_some_and(|client| client.is_mock());
     let session_id = state.begin_session().await;
     // Another dish address: its uptime/bootcount must not be compared with the old dish.
     let address_changed = {
@@ -282,7 +326,6 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
     })
     .await;
 
-    let mut fallback_reason: Option<String> = None;
     let (client, router): (Arc<dyn StarlinkClient>, Option<Arc<dyn RouterClient>>) =
         match settings.mock_mode {
             MockMode::On => {
@@ -293,32 +336,15 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
                     .then(|| mock.clone() as Arc<dyn RouterClient>);
                 (mock, router)
             }
-            MockMode::Off | MockMode::Auto => match connect_real(state, settings).await {
+            MockMode::Off => match connect_real(state, settings).await {
                 Ok(real) => {
                     tracing::info!("connected to dish");
                     let router = connect_router(state, settings).await;
                     (Arc::new(real), router)
                 }
-                Err(e) if settings.mock_mode == MockMode::Auto => {
-                    tracing::info!(error = %e, "dish unreachable, falling back to mock data");
-                    report_unreachable(state, sink).await;
-                    fallback_reason = Some(format!("Dish not reachable ({e}); showing mock data"));
-                    let mock = Arc::new(MockClient::new(settings.mock_profile));
-                    prepare_mock_db(state, mock.clone()).await;
-                    let router = mock
-                        .has_router()
-                        .then(|| mock.clone() as Arc<dyn RouterClient>);
-                    (mock, router)
-                }
                 Err(e) => {
                     tracing::info!(error = %e, "dish unreachable");
-                    report_unreachable(state, sink).await;
-                    set_status(state, sink, |s| {
-                        s.state = ConnectionState::Offline;
-                        s.router_available = false;
-                        s.last_error = Some(e.to_string());
-                    })
-                    .await;
+                    report_dish_offline(state, sink, &e, previous_client_was_mock).await;
                     tokio::time::sleep(OFFLINE_RETRY).await;
                     return;
                 }
@@ -337,26 +363,23 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
     check_data_cap(state, sink, client.is_mock()).await;
     set_status(state, sink, |s| {
         s.router_available = router.is_some();
-        s.last_error = fallback_reason.clone();
+        s.last_error = None;
     })
     .await;
 
-    let auto_fallback = fallback_reason.is_some();
-    // Live polling runs in its own task so slow work below (history ingest, router and
-    // real-dish reconnect attempts) never delays `telemetry` events.
+    // Live polling runs in its own task so slow work below (history ingest and router polling)
+    // never delays `telemetry` events.
     let mut live = AbortOnDrop(tokio::spawn(live_poll(
         state.clone(),
         sink.clone(),
         client.clone(),
         Duration::from_secs(settings.live_poll_interval_s.max(1) as u64),
-        auto_fallback,
     )));
 
     let mut history = interval_at(Instant::now() + HISTORY_PERIOD, HISTORY_PERIOD);
     history.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut router_tick = interval(WIFI_PERIOD);
     router_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let mut real_retry = interval_at(Instant::now() + REAL_RETRY_PERIOD, REAL_RETRY_PERIOD);
     let mut router_misses = 0u32;
     let mut router_backoff = ROUTER_PERIOD;
     let mut next_router_attempt = Instant::now() + router_backoff;
@@ -364,7 +387,7 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
     loop {
         tokio::select! {
             _ = &mut live.0 => {
-                // The real dish stopped answering: reconnect (Auto mode falls back to mock).
+                // The real dish stopped answering: end the session and retry on the next loop.
                 return;
             }
             _ = history.tick() => {
@@ -419,13 +442,6 @@ async fn session(state: &Arc<AppState>, settings: &Settings, sink: &Arc<dyn Even
                     sink.capabilities(&caps);
                     set_status(state, sink, |s| s.router_available = true).await;
                 }
-            }
-            _ = real_retry.tick(), if auto_fallback => {
-                if connect_real(state, settings).await.is_ok() {
-                    tracing::info!("real dish reachable again, leaving mock mode");
-                    return;
-                }
-                report_unreachable(state, sink).await;
             }
         }
     }
@@ -559,7 +575,6 @@ async fn live_poll(
     sink: Arc<dyn EventSink>,
     client: Arc<dyn StarlinkClient>,
     period: Duration,
-    auto_fallback: bool,
 ) {
     let mut failures = 0u32;
     let mut last_throttle_minute = i64::MIN;
@@ -644,9 +659,7 @@ async fn live_poll(
                 set_status(&state, &sink, |s| {
                     s.state = target;
                     s.last_success_ms = Some(ts);
-                    if !auto_fallback {
-                        s.last_error = None;
-                    }
+                    s.last_error = None;
                 })
                 .await;
             }
@@ -765,6 +778,83 @@ mod tests {
         let caps = rec.caps.lock().unwrap().last().cloned().unwrap();
         assert!(caps.is_mock && !caps.can_reboot);
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn real_connection_failure_stays_offline_without_mock_backfill() {
+        let state = AppState::in_memory(Settings::default()).unwrap();
+        let last_real_snapshot = TelemetrySnapshot {
+            timestamp_ms: now_ms(),
+            pop_ping_latency_ms: Some(23.0),
+            ..Default::default()
+        };
+        *state.snapshot.write().await = Some(last_real_snapshot.clone());
+        *state.power_cache.write().await = Some((Some(48.0), now_ms()));
+        let rec = Arc::new(Recorder::default());
+        let sink: Arc<dyn EventSink> = rec.clone();
+
+        report_dish_offline(
+            &state,
+            &sink,
+            &crate::error::ClientError::Unreachable("test failure".into()),
+            false,
+        )
+        .await;
+
+        assert_eq!(state.status.read().await.state, ConnectionState::Offline);
+        assert_eq!(
+            state.status.read().await.last_error.as_deref(),
+            Some("device unreachable: test failure")
+        );
+        assert!(rec.telemetry.lock().unwrap().is_empty());
+        assert!(state.client.read().await.is_none());
+        assert_eq!(
+            state.snapshot.read().await.as_ref(),
+            Some(&last_real_snapshot)
+        );
+        assert_eq!(cached_power(&state).await, Some(48.0));
+        assert!(lock_db(&state.db).is_empty().unwrap());
+        assert!(lock_db(&state.mock_db).is_empty().unwrap());
+    }
+
+    #[tokio::test]
+    async fn real_connection_failure_clears_mock_live_state() {
+        let state = AppState::in_memory(Settings::default()).unwrap();
+        let mock = Arc::new(MockClient::new(MockProfile::Mini));
+        let snapshot = mock.get_status().await.unwrap().snapshot;
+        *state.client.write().await = Some(mock);
+        *state.snapshot.write().await = Some(snapshot);
+        *state.power_cache.write().await = Some((Some(42.0), now_ms()));
+        state.wifi_clients.write().await.push(Default::default());
+        *state.wifi_updated_ms.write().await = Some(now_ms());
+        *state.router_status.write().await = Some(Default::default());
+        let previous_client_was_mock = state
+            .client
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|client| client.is_mock());
+        // This is the real/mock switch in `session`: the client is dropped first, while
+        // the cached live values remain until the real connection attempt fails.
+        state.begin_session().await;
+
+        let rec = Arc::new(Recorder::default());
+        let sink: Arc<dyn EventSink> = rec.clone();
+        report_dish_offline(
+            &state,
+            &sink,
+            &crate::error::ClientError::Unreachable("test failure".into()),
+            previous_client_was_mock,
+        )
+        .await;
+
+        assert!(state.client.read().await.is_none());
+        assert!(state.snapshot.read().await.is_none());
+        assert!(cached_power(&state).await.is_none());
+        assert!(state.wifi_clients.read().await.is_empty());
+        assert!(state.wifi_updated_ms.read().await.is_none());
+        assert!(state.router_status.read().await.is_none());
+        assert!(rec.telemetry.lock().unwrap().is_empty());
     }
 
     #[test]
