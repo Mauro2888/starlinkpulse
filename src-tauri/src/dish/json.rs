@@ -485,10 +485,9 @@ mod tests {
                 continue;
             }
             names.push(path.file_name().unwrap().to_string_lossy().to_string());
+            // Check the raw file: strip_pii would hide identifiers committed by mistake.
             let text = std::fs::read_to_string(&path).expect("fixture contents");
-            let mut value: Value = serde_json::from_str(&text).expect("valid fixture JSON");
-            strip_pii(&mut value);
-            let text = serde_json::to_string(&value).unwrap();
+            serde_json::from_str::<Value>(&text).expect("valid fixture JSON");
             for needle in [
                 "macAddress",
                 "ipAddress",

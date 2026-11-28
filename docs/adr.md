@@ -1,7 +1,8 @@
 # Architecture Decision Records
 
 Decisions that shape StarlinkPulse. Agents (Claude Code, GitHub Copilot) and contributors must
-follow them; change one only with a new ADR or a dated update to an existing one.
+follow them; change one only with a new ADR or a dated update to an existing one. A change
+that alters a decision updates this file and every affected `.md` in the same pull request.
 
 ## ADR-001: Cross-platform tech stack (Tauri v2)
 - **Context:** Lightweight app (~10-15 MB), System Tray / Menu Bar, distributable on macOS, Windows and Linux from a single repo without Python or Docker.
@@ -50,3 +51,25 @@ follow them; change one only with a new ADR or a dated update to an existing one
 - **Consequences:** The Claude Code agents in `.claude/agents/` stay for Claude Code; both sets
   follow the same ADRs. A rule that changes must be updated in `.github/copilot-instructions.md`
   and here, not only in a local file.
+
+## ADR-008: Simulation is opt-in, no automatic fallback
+- **Context:** The former `mockMode: "auto"` replaced an unreachable dish with generated data.
+  Users could read simulated telemetry, history and diagnoses as if they came from their dish.
+- **Decision (2026-11-28):** `MockMode` has only `off` (default, real dish only) and `on`
+  (explicit simulation in Settings > Advanced). An unreachable dish reports `offline`, keeps the
+  last real reading and retries every 10 s; it never switches to mock data. Legacy `"auto"` in a
+  saved settings file or from an older frontend loads as `"off"`. When a real connection fails
+  after a mock session, the mock live state (snapshot, power, Wi-Fi, router, capabilities) is
+  cleared. The browser mock follows the same rule: with simulation off it returns no dish data;
+  `?mockProfile=...` still forces simulation on for UI work.
+- **Consequences:** No simulated value is ever shown without the "Demo mode" banner. `npm run dev`
+  starts with no data until simulation is switched on or `?mockProfile=` is used.
+
+## ADR-009: main changes only through PRs with green CI
+- **Decision (2026-11-28):** `main` is protected. The CI `Test (...)` jobs on macOS, Windows and
+  Ubuntu are required checks, enforced for admins too; no direct pushes. Auto-merge is enabled,
+  so a PR can be queued and merges once CI passes. CI runs on every PR (no `paths-ignore` on
+  `pull_request`) so required checks always report. The release `bump-version` job opens a
+  version PR, starts CI with `workflow_dispatch` (PRs opened with `GITHUB_TOKEN` trigger no
+  workflows) and enables auto-merge on it.
+- **Consequences:** Docs-only PRs also run CI. Agents never push to `main`; they open a PR.

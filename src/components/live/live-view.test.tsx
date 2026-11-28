@@ -150,13 +150,14 @@ describe("LiveView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("No response within 5 s");
   });
 
-  it("labels a deliberate demo differently from an automatic fallback", () => {
+  it("labels explicitly enabled simulation and never labels it as an automatic fallback", () => {
     renderLive({ connection: { ...connected, state: "mock" }, mockMode: "on" });
     expect(screen.getByText("Demo mode: showing simulated data")).toBeInTheDocument();
     cleanup();
-    renderLive({ connection: { ...connected, state: "mock", lastError: "No response within 5 s." }, mockMode: "auto" });
-    expect(screen.getByText("Dish not reachable — showing simulated data")).toBeInTheDocument();
-    expect(screen.getByText(/No response within 5 s\./)).toBeInTheDocument();
+    renderLive({ connection: { ...connected, state: "offline", lastError: "No response within 5 s." }, mockMode: "off" });
+    expect(screen.queryByText("Demo mode: showing simulated data")).not.toBeInTheDocument();
+    expect(screen.queryByText(/showing simulated data/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Connection lost");
   });
 
   it("warns when data is stale", () => {

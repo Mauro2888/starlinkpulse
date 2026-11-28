@@ -18,7 +18,7 @@ More screenshots in [docs/screenshots](docs/screenshots) (taken in demo mode).
 - CSV export
 - English and Italian
 
-There's also a demo mode with fake data if you want to try it without a dish.
+There's also a demo mode with fake data if you want to try it without a dish: turn it on in Settings > Advanced > Dish data source. It is off by default, and the app never switches to it on its own.
 
 ## Supported dishes
 
@@ -69,7 +69,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-`npm run dev` runs just the UI in a browser with a mock backend. Tests: `npm test` and `cargo test` in `src-tauri/`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`npm run dev` runs just the UI in a browser with a mock backend (simulation off by default; add `?mockProfile=mini` or switch it on in Settings). Tests: `npm test` and `cargo test` in `src-tauri/`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 

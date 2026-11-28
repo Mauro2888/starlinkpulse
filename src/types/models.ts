@@ -126,7 +126,7 @@ export interface ConnectionStatus {
   lastSuccessMs: number | null;
 }
 
-export type MockMode = "auto" | "on" | "off";
+export type MockMode = "on" | "off";
 export type MockProfile =
   | "mini"
   | "standard"

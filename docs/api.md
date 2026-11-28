@@ -57,6 +57,9 @@ All commands are async and return `Result<T, CommandError>`; arguments are camel
 
 ## Rules
 - Write commands are rejected with `read_only` when `settings.readOnly` is true (default) and with `unsupported` when capabilities say so.
+- Dish monitoring defaults to the real dish only (`mockMode: "off"`). A failed connection reports
+  `offline` and retries without generated telemetry or history. Simulation is explicit
+  (`mockMode: "on"`); legacy settings with `mockMode: "auto"` are loaded as `"off"`.
 - During development write commands are exercised only against `MockClient`.
 - No device IDs, MACs or GPS ever cross this boundary. Wi-Fi client names cross it only in
   `get_wifi_devices` (live UI): they are never logged, persisted, exported or sent to the AI.

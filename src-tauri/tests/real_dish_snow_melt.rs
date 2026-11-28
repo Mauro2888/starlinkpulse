@@ -18,6 +18,7 @@ use std::time::Duration;
 use starlinkpulse_lib::dish::grpc::GrpcClient;
 use starlinkpulse_lib::dish::{StarlinkClient, WriteAction};
 use starlinkpulse_lib::error::ClientError;
+use starlinkpulse_lib::models::DEFAULT_DISH_ADDRESS;
 
 #[tokio::test]
 #[ignore = "sends an idempotent dish_set_config to the REAL dish; run manually only"]
@@ -26,7 +27,7 @@ async fn snow_melt_idempotent_roundtrip() {
         eprintln!("skipped: set STARLINKPULSE_ALLOW_REAL_WRITE=1 to run against the real dish");
         return;
     }
-    let addr = std::env::var("STARLINKPULSE_DISH").unwrap_or_else(|_| "192.168.100.1:9200".into());
+    let addr = std::env::var("STARLINKPULSE_DISH").unwrap_or_else(|_| DEFAULT_DISH_ADDRESS.into());
     let client = GrpcClient::connect(&addr, None, "dish", Duration::from_secs(5))
         .await
         .expect("dish reachable");

@@ -8,6 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_DISH_ADDRESS: &str = "192.168.100.1:9200";
+pub const DEFAULT_ROUTER_ADDRESS: &str = "192.168.1.1:9000";
+pub const DEFAULT_LOCAL_AI_URL: &str = "http://localhost:11434";
+
 /// Whether the dish has motors (actuators) for self-orientation and stow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -304,14 +308,31 @@ pub struct ConnectionStatus {
     pub last_success_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MockMode {
-    /// Use the real dish, fall back to mock when unreachable.
     #[default]
-    Auto,
-    On,
     Off,
+    On,
+}
+
+impl<'de> Deserialize<'de> for MockMode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        match value.as_str() {
+            "on" => Ok(Self::On),
+            // "auto" was the former real-then-mock behavior. Never re-enable that behavior
+            // when loading an old settings file or an update from an older frontend.
+            "auto" | "off" => Ok(Self::Off),
+            _ => Err(serde::de::Error::unknown_variant(
+                &value,
+                &["on", "off", "auto"],
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -564,10 +585,10 @@ pub struct DataUsage {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            dish_address: "192.168.100.1:9200".into(),
-            router_address: "192.168.1.1:9000".into(),
+            dish_address: DEFAULT_DISH_ADDRESS.into(),
+            router_address: DEFAULT_ROUTER_ADDRESS.into(),
             read_only: true,
-            mock_mode: MockMode::Auto,
+            mock_mode: MockMode::Off,
             mock_profile: MockProfile::Mini,
             live_poll_interval_s: 3,
             claude_model: "claude-opus-5-5".into(),
@@ -581,7 +602,7 @@ impl Default for Settings {
             data_cap_gb: None,
             billing_cycle_day: 1,
             ai_provider: AiProvider::Off,
-            local_ai_url: "http://localhost:11434".into(),
+            local_ai_url: DEFAULT_LOCAL_AI_URL.into(),
             local_ai_kind: LocalAiKind::Ollama,
             local_ai_model: String::new(),
             weather_location: None,

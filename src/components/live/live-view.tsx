@@ -64,7 +64,7 @@ export interface LiveViewProps {
   error: ApiError | null;
   now: number;
   pollIntervalS: number;
-  /** Settings mock mode: tells a deliberate demo apart from an automatic fallback. */
+  /** Settings mock mode: true only when the user explicitly enabled simulation. */
   mockMode?: MockMode | null;
   /** Obstruction map section, rendered by the container (it fetches its own data). */
   skySlot?: ReactNode;
@@ -336,17 +336,11 @@ export function LiveView({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 empty:hidden">
-        {state === "mock" &&
-          (mockMode === "on" ? (
-            <Banner icon={<FlaskConical />} title={t("Demo mode: showing simulated data")}>
-              {t("Mock mode is set to Always in Settings. Nothing here comes from your dish.")}
-            </Banner>
-          ) : (
-            <Banner icon={<FlaskConical />} tone="warning" title={t("Dish not reachable — showing simulated data")}>
-              {connection?.lastError ? `${connection.lastError} ` : ""}
-              {t("Real data returns as soon as the dish answers.")}
-            </Banner>
-          ))}
+        {state === "mock" && mockMode === "on" && (
+          <Banner icon={<FlaskConical />} title={t("Demo mode: showing simulated data")}>
+            {t("Simulation is enabled in Settings. Nothing here comes from your dish.")}
+          </Banner>
+        )}
         {state === "offline" && (
           <Banner icon={<CloudOff />} tone="critical" title={t("Connection lost")}>
             {t("Showing the last reading from {{ago}}.", { ago: formatAgo(s.timestampMs, now) })} {connection?.lastError}

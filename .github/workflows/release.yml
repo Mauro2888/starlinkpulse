@@ -92,7 +92,7 @@ jobs:
             const key = (c.pubkey ?? "").trim();
             const eps = c.endpoints ?? [];
             const ok = key.length >= 40 && !/REPLACE/i.test(key) && eps.length > 0 &&
-              eps.every(e => e.startsWith("https://github.com/Mauro2888/starlinkpulse/releases/latest/download/"));
+              eps.every(e => e.startsWith("https://") && !e.includes("/OWNER/"));
             process.stdout.write(ok ? "true" : "false");
           ')
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY}" ] && [ "$configured" = "true" ]; then
@@ -162,13 +162,23 @@ jobs:
           fi
           echo "Updater artifacts OK: ${sigs} signature(s), latest.json present"
 
-  # After all installers are built, record the released version on main, so the repository
-  # never needs a manual version bump. [skip ci]: CI already ran on the tagged commit.
+  # After all installers are built, record the released version on main through a PR, so the
+  # repository never needs a manual version bump. main requires green CI, and PRs opened with
+  # GITHUB_TOKEN do not trigger `pull_request` workflows, so CI is started with
+  # workflow_dispatch on the release branch and auto-merge merges the PR once it passes.
   bump-version:
-    name: Commit version to main
+    name: Open version PR
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ github.ref_name }}
+      BRANCH: release/${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -178,16 +188,22 @@ jobs:
           node-version: 22
       - name: Set version and update lockfiles
         run: |
-          node scripts/set-version.mjs "${{ github.ref_name }}"
+          node scripts/set-version.mjs "$VERSION"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           cargo update -p starlinkpulse --manifest-path src-tauri/Cargo.toml
-      - name: Commit and push
+      - name: Open the PR, run CI on it and enable auto-merge
         run: |
           if git diff --quiet; then
-            echo "main is already at ${{ github.ref_name }}"
+            echo "main is already at $VERSION"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: release ${{ github.ref_name }} [skip ci]"
-          git push origin HEAD:main
+          git switch -c "$BRANCH"
+          git commit -am "chore: release $VERSION"
+          git push --force origin "$BRANCH"
+          gh pr view "$BRANCH" >/dev/null 2>&1 || gh pr create --base main --head "$BRANCH" \
+            --title "chore: release $VERSION" \
+            --body "Records version $VERSION (set from the tag) on main. Merges automatically when CI passes."
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh pr merge "$BRANCH" --auto --merge --delete-branch
