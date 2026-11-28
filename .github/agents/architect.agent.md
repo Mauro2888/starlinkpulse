@@ -30,4 +30,5 @@ For each request:
 7. **Report** to the user: what changed, which checks passed (with real output), what was not
    verified (for example: not tried on a real dish), and any ADR you added or updated.
 
-Do not commit or push unless the user asks.
+Do not commit or push unless the user asks. Never push to `main`: work on a branch and open a
+PR; it merges only when CI passes (ADR-009).

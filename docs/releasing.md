@@ -61,14 +61,23 @@ together:
 
 Optional macOS signing and notarization secrets are listed at the top of `release.yml`.
 
+## Branch protection
+
+`main` accepts changes only through pull requests whose CI is green: the three
+`Test (macos-latest|windows-latest|ubuntu-22.04)` jobs are required checks, admins included, and
+auto-merge is enabled on the repository (`gh pr merge --auto --merge`). Required for the
+`bump-version` job: Settings > Actions > General > "Allow GitHub Actions to create and approve
+pull requests".
+
 ## Release checklist
 
 1. **Make sure CI is green on `main`.**
 2. **Tag and push:** `git tag vX.Y.Z && git push origin vX.Y.Z`. No version bump commit: the
    workflow sets the version from the tag (`scripts/set-version.mjs`) in `package.json`,
    `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` before building, and after a
-   successful build the `bump-version` job commits the same change (plus lockfiles) to `main`
-   as `chore: release vX.Y.Z [skip ci]`. Run `git pull` afterwards.
+   successful build the `bump-version` job opens a `chore: release vX.Y.Z` PR with the same
+   change (plus lockfiles), starts CI on it and enables auto-merge. `main` is protected (see
+   below), so the PR merges only when CI passes. Run `git pull` after it merges.
 3. **Wait for the Release workflow,** on all three platforms.
 4. **Review the draft release on GitHub:**
    - all installers are attached (`.dmg`, `.app.tar.gz`, `.msi`, `.exe`, `.AppImage`, `.deb`);

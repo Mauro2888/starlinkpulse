@@ -64,3 +64,12 @@ that alters a decision updates this file and every affected `.md` in the same pu
   `?mockProfile=...` still forces simulation on for UI work.
 - **Consequences:** No simulated value is ever shown without the "Demo mode" banner. `npm run dev`
   starts with no data until simulation is switched on or `?mockProfile=` is used.
+
+## ADR-009: main changes only through PRs with green CI
+- **Decision (2026-11-28):** `main` is protected. The CI `Test (...)` jobs on macOS, Windows and
+  Ubuntu are required checks, enforced for admins too; no direct pushes. Auto-merge is enabled,
+  so a PR can be queued and merges once CI passes. CI runs on every PR (no `paths-ignore` on
+  `pull_request`) so required checks always report. The release `bump-version` job opens a
+  version PR, starts CI with `workflow_dispatch` (PRs opened with `GITHUB_TOKEN` trigger no
+  workflows) and enables auto-merge on it.
+- **Consequences:** Docs-only PRs also run CI. Agents never push to `main`; they open a PR.

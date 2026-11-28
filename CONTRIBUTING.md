@@ -41,6 +41,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`main` is protected: changes land only through a pull request, and it merges only when the
+three CI `Test` jobs pass (auto-merge is enabled, ADR-009).
+
 ## Code style
 
 - **TypeScript** is `strict`; avoid `any`. Use Tailwind with the semantic tokens (`bg-card`, `text-muted-foreground`, …), not raw colours. Icons come from `lucide-react`, charts from `recharts`.
